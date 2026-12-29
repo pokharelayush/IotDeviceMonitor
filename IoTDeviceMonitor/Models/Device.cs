@@ -1,9 +1,7 @@
-﻿using System;
+﻿
+using System;
 using System.Net;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System.Text.Json.Serialization;
 
 namespace IoTDeviceMonitor.Models
 {
@@ -22,6 +20,7 @@ namespace IoTDeviceMonitor.Models
 
         public string IpAddress { get; private set; }
 
+        [JsonInclude]
         public DeviceStatus Status { get; private set; }
             = DeviceStatus.Offline;
 
@@ -46,6 +45,7 @@ namespace IoTDeviceMonitor.Models
             Name = name;
             IpAddress = ipAddress;
         }
+
         public void UpdateStatus(DeviceStatus status)
         {
             if (!Enum.IsDefined(typeof(DeviceStatus), status))

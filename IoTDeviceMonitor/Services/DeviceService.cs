@@ -2,12 +2,22 @@
 using System;
 using System.Collections.Generic;
 using IoTDeviceMonitor.Models;
+using IoTDeviceMonitor.Persistence;
 
 namespace IoTDeviceMonitor.Services
 {
     public class DeviceService
     {
-        private readonly List<Device> _devices = new List<Device>();
+        private readonly List<Device> _devices;
+        private readonly IDeviceRepository _repository;
+
+        public DeviceService(IDeviceRepository repository)
+        {
+            _repository = repository
+                ?? throw new ArgumentNullException(nameof(repository));
+
+            _devices = _repository.Load();
+        }
 
         public void AddDevice(Device device)
         {
@@ -22,6 +32,16 @@ namespace IoTDeviceMonitor.Services
             }
 
             _devices.Add(device);
+
+            try
+            {
+                _repository.Save(_devices);
+            }
+            catch
+            {
+                _devices.Remove(device);
+                throw;
+            }
         }
 
         public Device? FindDeviceById(string id)
@@ -52,7 +72,19 @@ namespace IoTDeviceMonitor.Services
                 throw new ArgumentException("Device not found.");
             }
 
+            DeviceStatus previousStatus = device.Status;
+
             device.UpdateStatus(status);
+
+            try
+            {
+                _repository.Save(_devices);
+            }
+            catch
+            {
+                device.UpdateStatus(previousStatus);
+                throw;
+            }
         }
     }
 }
