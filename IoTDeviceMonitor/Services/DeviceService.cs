@@ -115,5 +115,22 @@ namespace IoTDeviceMonitor.Services
                 .ToList()
                 .AsReadOnly();
         }
+
+        public DeviceHealthReport GenerateHealthReport()
+        {
+            int total = _devices.Count;
+
+            int online = _devices.Count(
+                device => device.Status == DeviceStatus.Online);
+
+            int offline = _devices.Count(
+                device => device.Status == DeviceStatus.Offline);
+
+            int maintenance = _devices.Count(
+                device => device.Status == DeviceStatus.Maintenance);
+
+            return new DeviceHealthReport(
+                total, online, offline, maintenance);
+        }
     }
 }

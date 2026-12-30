@@ -25,6 +25,7 @@ namespace IoTDeviceMonitor.UI
                 Console.WriteLine("3. Search device");
                 Console.WriteLine("4. Update device status");
                 Console.WriteLine("5. Sort devices");
+                Console.WriteLine("6. Device health report");
                 Console.WriteLine("0. Exit");
                 Console.Write("Select an option: ");
 
@@ -52,6 +53,10 @@ namespace IoTDeviceMonitor.UI
 
                         case "5":
                             SortDevices();
+                            break;
+
+                        case "6":
+                            ShowHealthReport();
                             break;
 
                         case "0":
@@ -186,6 +191,29 @@ namespace IoTDeviceMonitor.UI
             {
                 DisplayDevice(device);
             }
+        }
+
+        private void ShowHealthReport()
+        {
+            DeviceHealthReport report =
+                _service.GenerateHealthReport();
+
+            Console.WriteLine("\n===== Device Health Report =====");
+
+            Console.WriteLine(
+                $"Total devices: {report.TotalDevices}");
+
+            Console.WriteLine(
+                $"Online: {report.OnlineDevices} " +
+                $"({report.OnlinePercentage:F2}%)");
+
+            Console.WriteLine(
+                $"Offline: {report.OfflineDevices} " +
+                $"({report.OfflinePercentage:F2}%)");
+
+            Console.WriteLine(
+                $"Maintenance: {report.MaintenanceDevices} " +
+                $"({report.MaintenancePercentage:F2}%)");
         }
 
         private void DisplayDevice(Device device)
