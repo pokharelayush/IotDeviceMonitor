@@ -1,10 +1,12 @@
-﻿
-using System;
+﻿using System;
 using System.IO;
 using System.Text.Json;
 using IoTDeviceMonitor.Services;
 using IoTDeviceMonitor.UI;
 using IoTDeviceMonitor.Persistence;
+using IoTDeviceMonitor.Logging;
+using IoTDeviceMonitor.Reporting;
+using IoTDeviceMonitor.Algorithms;
 
 namespace IoTDeviceMonitor
 {
@@ -17,10 +19,26 @@ namespace IoTDeviceMonitor
                 IDeviceRepository repository =
                     new JsonDeviceRepository("devices.json");
 
-                DeviceService service =
-                    new DeviceService(repository);
+                IAuditLogger auditLogger =
+                    new FileAuditLogger("audit.txt");
 
-                ConsoleMenu menu = new ConsoleMenu(service);
+                IReportExporter reportExporter =
+                    new CsvReportExporter();
+
+                // Configure the default sorting strategy.
+                IDeviceSortStrategy sortStrategy =
+                    new InsertionSortStrategy();
+
+                DeviceService service =
+                    new DeviceService(
+                        repository,
+                        auditLogger,
+                        sortStrategy);
+
+                ConsoleMenu menu = new ConsoleMenu(
+                    service,
+                    auditLogger,
+                    reportExporter);
 
                 menu.Run();
             }
