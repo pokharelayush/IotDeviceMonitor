@@ -1,5 +1,6 @@
 
 using System;
+using System.Collections.Generic;
 using IoTDeviceMonitor.Models;
 using IoTDeviceMonitor.Services;
 
@@ -23,6 +24,7 @@ namespace IoTDeviceMonitor.UI
                 Console.WriteLine("2. View all devices");
                 Console.WriteLine("3. Search device");
                 Console.WriteLine("4. Update device status");
+                Console.WriteLine("5. Sort devices");
                 Console.WriteLine("0. Exit");
                 Console.Write("Select an option: ");
 
@@ -46,6 +48,10 @@ namespace IoTDeviceMonitor.UI
 
                         case "4":
                             UpdateStatus();
+                            break;
+
+                        case "5":
+                            SortDevices();
                             break;
 
                         case "0":
@@ -134,6 +140,52 @@ namespace IoTDeviceMonitor.UI
             _service.UpdateDeviceStatus(id, (DeviceStatus)status);
 
             Console.WriteLine("Status updated successfully.");
+        }
+
+        private void SortDevices()
+        {
+            Console.WriteLine("\n===== Sort Devices =====");
+            Console.WriteLine("1. Sort by ID");
+            Console.WriteLine("2. Sort by name");
+            Console.WriteLine("3. Sort by status");
+            Console.WriteLine("0. Back");
+            Console.Write("Select an option: ");
+
+            IReadOnlyList<Device> devices;
+
+            switch (Console.ReadLine())
+            {
+                case "1":
+                    devices = _service.SortById();
+                    break;
+
+                case "2":
+                    devices = _service.SortByName();
+                    break;
+
+                case "3":
+                    devices = _service.SortByStatus();
+                    break;
+
+                case "0":
+                case null:
+                    return;
+
+                default:
+                    Console.WriteLine("Invalid sorting option.");
+                    return;
+            }
+
+            if (devices.Count == 0)
+            {
+                Console.WriteLine("No devices registered.");
+                return;
+            }
+
+            foreach (Device device in devices)
+            {
+                DisplayDevice(device);
+            }
         }
 
         private void DisplayDevice(Device device)

@@ -1,6 +1,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using IoTDeviceMonitor.Models;
 using IoTDeviceMonitor.Persistence;
 
@@ -85,6 +86,34 @@ namespace IoTDeviceMonitor.Services
                 device.UpdateStatus(previousStatus);
                 throw;
             }
+        }
+
+        public IReadOnlyList<Device> SortById()
+        {
+            return _devices
+                .OrderBy(device => device.Id,
+                    StringComparer.OrdinalIgnoreCase)
+                .ToList()
+                .AsReadOnly();
+        }
+
+        public IReadOnlyList<Device> SortByName()
+        {
+            return _devices
+                .OrderBy(device => device.Name,
+                    StringComparer.OrdinalIgnoreCase)
+                .ToList()
+                .AsReadOnly();
+        }
+
+        public IReadOnlyList<Device> SortByStatus()
+        {
+            return _devices
+                .OrderBy(device => device.Status)
+                .ThenBy(device => device.Id,
+                    StringComparer.OrdinalIgnoreCase)
+                .ToList()
+                .AsReadOnly();
         }
     }
 }
