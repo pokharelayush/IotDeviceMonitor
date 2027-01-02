@@ -1,0 +1,143 @@
+@startuml
+hide footbox
+skinparam backgroundColor white
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam roundcorner 4
+skinparam Padding 0
+skinparam sequence {
+  ParticipantFontSize 16
+  ParticipantFontStyle bold
+  ParticipantFontColor #15304A
+  ParticipantBorderColor #537087
+  ActorBorderColor #233F59
+  ActorBackgroundColor #EDF3F9
+  ActorFontColor #15304A
+  LifeLineBorderColor #829BAE
+  LifeLineBackgroundColor #E5EEF6
+  ArrowColor #274864
+  ArrowFontColor #152F47
+  ArrowFontSize 16
+  GroupBorderColor #748FA6
+  GroupBackgroundColor #ECF2F8
+  GroupHeaderFontColor #213F5C
+  GroupFontColor #234965
+  GroupFontSize 14
+  GroupHeaderFontSize 14
+  DividerBackgroundColor #EAF1F8
+  DividerBorderColor #A1B6C8
+  DividerFontColor #204666
+  DividerFontSize 15
+  MessageAlign center
+}
+skinparam NoteBackgroundColor #FFF8E6
+skinparam NoteBorderColor #D4AC5A
+skinparam NoteFontColor #694916
+skinparam NoteFontSize 14
+skinparam BoxPadding 6
+skinparam ParticipantPadding 8
+skinparam topMargin 12
+skinparam bottomMargin 12
+skinparam maxMessageSize 250
+skinparam responseMessageBelowArrow false
+skinparam footerFontColor #516E87
+skinparam footerFontSize 13
+left footer CET2007    /    IoT Device Monitor                                         a57556a     •     SEQUENCE   04   /   04
+title
+<color:#11796D><size:14><b>CET2007      /      IoT DEVICE MONITOR                                      UML     04</b></size></color>
+<size:25><color:#14324D><b>Runtime sorting strategy selection</b></color></size>
+<size:15><color:#48627A>Starting with insertion sort, keep it or switch to LINQ before sorting by status.</color></size>
+end title
+actor "User" as U
+participant "menu\n: ConsoleMenu" as M #E1EBFA
+participant "service\n: DeviceService" as S #D8F2ED
+participant "initial\n: InsertionSortStrategy" as A #E0EFF9
+participant "logger\n: FileAuditLogger" as L order 6 #F2F1DD
+participant "item\n: Device" as D order 7 #F0EAFE
+== Select an algorithm and a property ==
+U -> M : 5 · Sort devices
+activate M
+M -> M : SortDevices()
+activate M
+M -> S : GetAllDevices()
+activate S
+S --> M : read-only list, Count > 0
+deactivate S
+M -> S : get CurrentSortStrategyName
+activate S
+S -> A : get Name
+activate A
+A --> S : "Insertion Sort"
+deactivate A
+S --> M : "Insertion Sort"
+deactivate S
+M --> U : Select an algorithm
+U -> M : 2 · LINQ or 3 · Keep
+opt LINQ selected
+ create participant "selectedStrategy\n: LinqSortStrategy" as B order 5 #E0EFF9
+ M -->> B : «create» LinqSortStrategy()
+end
+M --> U : Select sorting property
+U -> M : 3 · Sort by status
+opt selectedStrategy != null
+ M -> S : SetSortStrategy(selectedStrategy)
+ activate S
+ S -> S : Read previous name and\nassign _sortStrategy
+ S -> L : Log("SORT_STRATEGY_CHANGED", message)\nvia WriteAudit()
+ activate L
+ L --> S : appended
+ deactivate L
+ S --> M : selection applied
+ deactivate S
+end
+== Delegate through IDeviceSortStrategy ==
+M -> S : SortByStatus()
+activate S
+S -> S : SortDevices("Status", comparison)
+activate S
+note over S,A : Compare status first, then ID using OrdinalIgnoreCase.
+alt current insertion sort retained
+ S -> A : Sort(_devices.AsReadOnly(), comparison)
+ activate A
+ A -> A : Copy the registered devices
+ loop i = 1 to Count - 1
+  A -> A : Shift larger items and insert currentDevice
+ end
+ A --> S : sorted read-only copy
+ deactivate A
+else LINQ selected
+ S -> B : Sort(_devices.AsReadOnly(), comparison)
+ activate B
+ B -> B : Comparer<Device>.Create(comparison)
+ B -> B : OrderBy(...).ToList().AsReadOnly()
+ B --> S : sorted read-only copy
+ deactivate B
+end
+S -> L : Log("DEVICES_SORTED", message) via WriteAudit()
+activate L
+L --> S : appended
+deactivate L
+S --> S : sorted devices
+deactivate S
+S --> M : sorted devices
+deactivate S
+== Display without changing registration order ==
+M -> S : get CurrentSortStrategyName
+activate S
+S --> M : _sortStrategy.Name
+deactivate S
+M --> U : Algorithm and device count
+M -> M : DisplayDevices(devices)
+loop for each device in the sorted result
+ M -> M : DisplayDevice(device)
+ M -> D : GetDeviceDetails()
+ activate D
+ D --> M : concrete device details
+ deactivate D
+ M --> U : Device information
+end
+deactivate M
+M --> U : Main menu
+deactivate M
+@enduml

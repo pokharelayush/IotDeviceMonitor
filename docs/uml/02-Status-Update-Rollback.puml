@@ -1,0 +1,119 @@
+@startuml
+hide footbox
+skinparam backgroundColor white
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam roundcorner 4
+skinparam Padding 0
+skinparam sequence {
+  ParticipantFontSize 16
+  ParticipantFontStyle bold
+  ParticipantFontColor #15304A
+  ParticipantBorderColor #537087
+  ActorBorderColor #233F59
+  ActorBackgroundColor #EDF3F9
+  ActorFontColor #15304A
+  LifeLineBorderColor #829BAE
+  LifeLineBackgroundColor #E5EEF6
+  ArrowColor #274864
+  ArrowFontColor #152F47
+  ArrowFontSize 16
+  GroupBorderColor #748FA6
+  GroupBackgroundColor #ECF2F8
+  GroupHeaderFontColor #213F5C
+  GroupFontColor #234965
+  GroupFontSize 14
+  GroupHeaderFontSize 14
+  DividerBackgroundColor #EAF1F8
+  DividerBorderColor #A1B6C8
+  DividerFontColor #204666
+  DividerFontSize 15
+  MessageAlign center
+}
+skinparam NoteBackgroundColor #FFF8E6
+skinparam NoteBorderColor #D4AC5A
+skinparam NoteFontColor #694916
+skinparam NoteFontSize 14
+skinparam BoxPadding 6
+skinparam ParticipantPadding 8
+skinparam topMargin 12
+skinparam bottomMargin 12
+skinparam maxMessageSize 250
+skinparam responseMessageBelowArrow false
+skinparam footerFontColor #516E87
+skinparam footerFontSize 13
+left footer CET2007    /    IoT Device Monitor                                         a57556a     •     SEQUENCE   02   /   04
+title
+<color:#11796D><size:14><b>CET2007      /      IoT DEVICE MONITOR                                      UML     02</b></size></color>
+<size:25><color:#14324D><b>Status rollback after a failed save</b></color></size>
+<size:15><color:#48627A>D001 is online. The user requests Offline and the file replacement fails.</color></size>
+end title
+actor "User" as U
+participant "menu\n: ConsoleMenu" as M #E1EBFA
+participant "service\n: DeviceService" as S #D8F2ED
+participant "device\n: RouterDevice" as D #F0EAFE
+participant "repository\n: JsonDeviceRepository" as R #FCEBD9
+participant "logger\n: FileAuditLogger" as L #F2F1DD
+== Locate the device ==
+U -> M : 4 · Update device status
+activate M
+M -> M : UpdateStatus()
+activate M
+M --> U : Device ID and status?
+U -> M : D001, 1 (Offline)
+M -> S : UpdateDeviceStatus("D001", Offline)
+activate S
+S -> S : FindDeviceById("D001")
+activate S
+loop until a matching ID is found
+ S -> S : Compare device.Id with "D001"\n(OrdinalIgnoreCase)
+end
+S --> S : device
+deactivate S
+S -> D : get Status
+activate D
+D --> S : Online
+deactivate D
+note over S,D : previousStatus = Online
+S -> D : UpdateStatus(Offline)
+activate D
+D --> S : status changed
+deactivate D
+== Persist the collection ==
+S -> R : Save(_devices)
+activate R
+R -> R : ValidateDevices(deviceList)
+R -> R : Serialize, write and flush temporary file
+R -> R : File.Move(...) fails
+R -> R : TryDeleteTemporaryFile(temporaryPath)
+R --> S : throws IOException or UnauthorizedAccessException
+deactivate R
+== Restore the previous status ==
+S -> D : UpdateStatus(previousStatus)
+activate D
+D --> S : restored to Online
+deactivate D
+S -> S : WriteAudit("SAVE_FAILED", message)
+S -> L : Log("SAVE_FAILED", message)
+activate L
+L --> S : appended
+deactivate L
+S --> M : rethrow the original exception
+deactivate S
+M --> M : propagate to Run()
+deactivate M
+alt IOException
+ M -> M : HandleOperationError("FILE_ERROR", ex)
+else UnauthorizedAccessException
+ M -> M : HandleOperationError("ACCESS_ERROR", ex)
+end
+M --> U : Operation failed: {ex.Message}
+M -> M : WriteAudit(action, ex.Message)
+M -> L : Log(action, ex.Message)
+activate L
+L --> M : appended
+deactivate L
+M --> U : Main menu
+deactivate M
+@enduml

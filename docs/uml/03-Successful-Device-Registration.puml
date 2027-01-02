@@ -1,0 +1,113 @@
+@startuml
+hide footbox
+skinparam backgroundColor white
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam roundcorner 4
+skinparam Padding 0
+skinparam sequence {
+  ParticipantFontSize 16
+  ParticipantFontStyle bold
+  ParticipantFontColor #15304A
+  ParticipantBorderColor #537087
+  ActorBorderColor #233F59
+  ActorBackgroundColor #EDF3F9
+  ActorFontColor #15304A
+  LifeLineBorderColor #829BAE
+  LifeLineBackgroundColor #E5EEF6
+  ArrowColor #274864
+  ArrowFontColor #152F47
+  ArrowFontSize 16
+  GroupBorderColor #748FA6
+  GroupBackgroundColor #ECF2F8
+  GroupHeaderFontColor #213F5C
+  GroupFontColor #234965
+  GroupFontSize 14
+  GroupHeaderFontSize 14
+  DividerBackgroundColor #EAF1F8
+  DividerBorderColor #A1B6C8
+  DividerFontColor #204666
+  DividerFontSize 15
+  MessageAlign center
+}
+skinparam NoteBackgroundColor #FFF8E6
+skinparam NoteBorderColor #D4AC5A
+skinparam NoteFontColor #694916
+skinparam NoteFontSize 14
+skinparam BoxPadding 6
+skinparam ParticipantPadding 8
+skinparam topMargin 12
+skinparam bottomMargin 12
+skinparam maxMessageSize 250
+skinparam responseMessageBelowArrow false
+skinparam footerFontColor #516E87
+skinparam footerFontSize 13
+left footer CET2007    /    IoT Device Monitor                                         a57556a     •     SEQUENCE   03   /   04
+title
+<color:#11796D><size:14><b>CET2007      /      IoT DEVICE MONITOR                                      UML     03</b></size></color>
+<size:25><color:#14324D><b>Successful device registration</b></color></size>
+<size:15><color:#48627A>A unique router ID passes the duplicate check. The service saves the complete collection.</color></size>
+end title
+actor "User" as U
+participant "menu\n: ConsoleMenu" as M #E1EBFA
+participant "service\n: DeviceService" as S #D8F2ED
+participant "repository\n: JsonDeviceRepository" as R #FCEBD9
+participant "logger\n: FileAuditLogger" as L #F2F1DD
+== Construct the selected device ==
+U -> M : 1 · Add device
+activate M
+M -> M : AddDevice()
+activate M
+M --> U : Select device type
+U -> M : 1 · Router
+M --> U : ID, name, IP address and clients?
+U -> M : R101, Lab Router,\n192.0.2.10, 4
+create participant "device\n: RouterDevice" as D #F0EAFE
+M -->> D : «create» RouterDevice("R101", "Lab Router", "192.0.2.10", 4)
+activate D
+D -> D : Device(id, name, ipAddress)\n«base constructor»
+D -> D : IsValidIpAddress(ipAddress)
+D -> D : Check connectedClients >= 0
+D --> M : device, Status = Offline
+deactivate D
+== Check identity and register ==
+M -> S : AddDevice(device)
+activate S
+S -> S : FindDeviceById(device.Id)
+activate S
+loop for each previously registered device
+ S -> S : Compare ID with "R101"\n(OrdinalIgnoreCase)
+end
+S --> S : null
+deactivate S
+S -> S : _devices.Add(device)
+S -> R : Save(_devices)
+activate R
+R -> R : ValidateDevices(deviceList)
+R -> R : JsonSerializer.Serialize(deviceList, _options)
+R -> R : Write temporary file and flush to disk
+R -> R : File.Move(temporaryPath, _filePath, overwrite: true)
+R -> R : TryDeleteTemporaryFile(temporaryPath)
+R --> S : save complete
+deactivate R
+== Record the result ==
+S -> S : WriteAudit("DEVICE_ADDED", message)
+S -> L : Log("DEVICE_ADDED", message)
+activate L
+L -> L : Sanitize(action) and Sanitize(message)
+alt audit.txt is writable
+ L -> L : File.AppendAllText(...)
+ L --> S : appended
+else audit I/O or access failure
+ L --> S : throws IOException or UnauthorizedAccessException
+ S -> S : Write warning to Console.Error
+end
+deactivate L
+S --> M : registration complete
+deactivate S
+M --> U : Device added successfully.
+deactivate M
+M --> U : Main menu
+deactivate M
+@enduml
