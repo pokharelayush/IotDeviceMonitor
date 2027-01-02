@@ -136,4 +136,229 @@ public sealed class JsonDeviceRepositoryTests
         Assert.AreEqual(
             originalJson, File.ReadAllText(_filePath));
     }
+
+    [TestMethod]
+    public void MissingStatus_ShouldThrowAndPreserveFile()
+    {
+        const string invalidJson = """
+            [
+                {
+                    "DeviceType": "Router",
+                    "Id": "D001",
+                    "Name": "Router",
+                    "IpAddress": "192.168.1.1",
+                    "ConnectedClients": 12
+                }
+            ]
+            """;
+
+        File.WriteAllText(_filePath, invalidJson);
+
+        byte[] originalBytes = File.ReadAllBytes(_filePath);
+
+        var repository = new JsonDeviceRepository(_filePath);
+
+        Assert.ThrowsExactly<JsonException>(() =>
+            repository.Load());
+
+        CollectionAssert.AreEqual(
+            originalBytes,
+            File.ReadAllBytes(_filePath));
+    }
+
+    [TestMethod]
+    public void MissingConnectedClients_ShouldThrowAndPreserveFile()
+    {
+        const string invalidJson = """
+            [
+                {
+                    "DeviceType": "Router",
+                    "Id": "D001",
+                    "Name": "Router",
+                    "IpAddress": "192.168.1.1",
+                    "Status": 0
+                }
+            ]
+            """;
+
+        File.WriteAllText(_filePath, invalidJson);
+
+        byte[] originalBytes = File.ReadAllBytes(_filePath);
+
+        var repository = new JsonDeviceRepository(_filePath);
+
+        Assert.ThrowsExactly<JsonException>(() =>
+            repository.Load());
+
+        CollectionAssert.AreEqual(
+            originalBytes,
+            File.ReadAllBytes(_filePath));
+    }
+
+    [TestMethod]
+    public void MissingRecordingEnabled_ShouldThrowAndPreserveFile()
+    {
+        const string invalidJson = """
+            [
+                {
+                    "DeviceType": "Camera",
+                    "Id": "D002",
+                    "Name": "Camera",
+                    "IpAddress": "192.168.1.2",
+                    "Status": 0
+                }
+            ]
+            """;
+
+        File.WriteAllText(_filePath, invalidJson);
+
+        byte[] originalBytes = File.ReadAllBytes(_filePath);
+
+        var repository = new JsonDeviceRepository(_filePath);
+
+        Assert.ThrowsExactly<JsonException>(() =>
+            repository.Load());
+
+        CollectionAssert.AreEqual(
+            originalBytes,
+            File.ReadAllBytes(_filePath));
+    }
+
+    [TestMethod]
+    public void ZeroConnectedClients_ShouldLoadSuccessfully()
+    {
+        const string json = """
+            [
+                {
+                    "DeviceType": "Router",
+                    "Id": "D001",
+                    "Name": "Router",
+                    "IpAddress": "192.168.1.1",
+                    "Status": 1,
+                    "ConnectedClients": 0
+                }
+            ]
+            """;
+
+        File.WriteAllText(_filePath, json);
+
+        var repository = new JsonDeviceRepository(_filePath);
+
+        var loaded = repository.Load();
+
+        Assert.AreEqual(1, loaded.Count);
+        Assert.IsInstanceOfType<RouterDevice>(loaded[0]);
+
+        Assert.AreEqual(
+            0, ((RouterDevice)loaded[0]).ConnectedClients);
+    }
+
+    [TestMethod]
+    public void DisabledRecording_ShouldLoadSuccessfully()
+    {
+        const string json = """
+            [
+                {
+                    "DeviceType": "Camera",
+                    "Id": "D002",
+                    "Name": "Camera",
+                    "IpAddress": "192.168.1.2",
+                    "Status": 1,
+                    "RecordingEnabled": false
+                }
+            ]
+            """;
+
+        File.WriteAllText(_filePath, json);
+
+        var repository = new JsonDeviceRepository(_filePath);
+
+        var loaded = repository.Load();
+
+        Assert.AreEqual(1, loaded.Count);
+        Assert.IsInstanceOfType<CameraDevice>(loaded[0]);
+
+        Assert.IsFalse(
+            ((CameraDevice)loaded[0]).RecordingEnabled);
+    }
+
+    [TestMethod]
+    public void ExplicitZeroStatus_ShouldLoadAsOnline()
+    {
+        const string json = """
+            [
+                {
+                    "DeviceType": "Router",
+                    "Id": "D001",
+                    "Name": "Router",
+                    "IpAddress": "192.168.1.1",
+                    "Status": 0,
+                    "ConnectedClients": 12
+                }
+            ]
+            """;
+
+        File.WriteAllText(_filePath, json);
+
+        var repository = new JsonDeviceRepository(_filePath);
+
+        var loaded = repository.Load();
+
+        Assert.AreEqual(1, loaded.Count);
+
+        Assert.AreEqual(
+            DeviceStatus.Online, loaded[0].Status);
+    }
+
+    [TestMethod]
+    public void MixedValidAndInvalidRecords_ShouldRejectEntireFile()
+    {
+        const string invalidJson = """
+            [
+                {
+                    "DeviceType": "Router",
+                    "Id": "D001",
+                    "Name": "Router",
+                    "IpAddress": "192.168.1.1",
+                    "Status": 0,
+                    "ConnectedClients": 0
+                },
+                {
+                    "DeviceType": "Camera",
+                    "Id": "D002",
+                    "Name": "Camera",
+                    "IpAddress": "192.168.1.2",
+                    "Status": 1
+                }
+            ]
+            """;
+
+        File.WriteAllText(_filePath, invalidJson);
+
+        byte[] originalBytes = File.ReadAllBytes(_filePath);
+
+        var repository = new JsonDeviceRepository(_filePath);
+
+        Assert.ThrowsExactly<JsonException>(() =>
+            repository.Load());
+
+        CollectionAssert.AreEqual(
+            originalBytes,
+            File.ReadAllBytes(_filePath));
+    }
+
+    [TestMethod]
+    public void EmptyJsonArray_ShouldReturnEmptyCollection()
+    {
+        File.WriteAllText(_filePath, "[]");
+
+        var repository = new JsonDeviceRepository(_filePath);
+
+        var loaded = repository.Load();
+
+        Assert.AreEqual(0, loaded.Count);
+
+        Assert.AreEqual(
+            "[]", File.ReadAllText(_filePath));
+    }
 }

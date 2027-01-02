@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Text.Json;
@@ -48,6 +48,19 @@ namespace IoTDeviceMonitor.Persistence
             {
                 throw new JsonException(
                     "The device data file is empty.");
+            }
+
+            // Validate property presence before deserialization
+            // because missing values may become valid-looking
+            // defaults such as zero, false or Offline.
+            try
+            {
+                ValidateJsonStructure(json);
+            }
+            catch (JsonException ex)
+            {
+                throw new JsonException(
+                    $"Invalid stored device data: {ex.Message}", ex);
             }
 
             List<Device> devices;
@@ -137,6 +150,147 @@ namespace IoTDeviceMonitor.Persistence
                 // Remove temporary files left by failed saves.
                 TryDeleteTemporaryFile(temporaryPath);
             }
+        }
+
+        private static void ValidateJsonStructure(string json)
+        {
+            using JsonDocument document =
+                JsonDocument.Parse(json);
+
+            JsonElement root = document.RootElement;
+
+            if (root.ValueKind != JsonValueKind.Array)
+            {
+                throw new JsonException(
+                    "Device data must contain a JSON array.");
+            }
+
+            int recordNumber = 0;
+
+            foreach (JsonElement record in root.EnumerateArray())
+            {
+                recordNumber++;
+
+                if (record.ValueKind != JsonValueKind.Object)
+                {
+                    throw new JsonException(
+                        $"Device record {recordNumber} must be an object.");
+                }
+
+                // Reject duplicate JSON properties to prevent
+                // ambiguous or conflicting stored values.
+                HashSet<string> propertyNames =
+                    new HashSet<string>(StringComparer.Ordinal);
+
+                foreach (JsonProperty property
+                    in record.EnumerateObject())
+                {
+                    if (!propertyNames.Add(property.Name))
+                    {
+                        throw new JsonException(
+                            $"Device record {recordNumber} contains " +
+                            $"duplicate property '{property.Name}'.");
+                    }
+                }
+
+                JsonElement deviceType = RequireProperty(
+                    record,
+                    "DeviceType",
+                    recordNumber,
+                    JsonValueKind.String);
+
+                RequireProperty(
+                    record,
+                    "Id",
+                    recordNumber,
+                    JsonValueKind.String);
+
+                RequireProperty(
+                    record,
+                    "Name",
+                    recordNumber,
+                    JsonValueKind.String);
+
+                RequireProperty(
+                    record,
+                    "IpAddress",
+                    recordNumber,
+                    JsonValueKind.String);
+
+                RequireProperty(
+                    record,
+                    "Status",
+                    recordNumber,
+                    JsonValueKind.Number);
+
+                switch (deviceType.GetString())
+                {
+                    case "Router":
+                        RequireProperty(
+                            record,
+                            "ConnectedClients",
+                            recordNumber,
+                            JsonValueKind.Number);
+                        break;
+
+                    case "Camera":
+                        RequireProperty(
+                            record,
+                            "RecordingEnabled",
+                            recordNumber,
+                            JsonValueKind.True,
+                            JsonValueKind.False);
+                        break;
+
+                    case "Sensor":
+                        RequireProperty(
+                            record,
+                            "MeasurementType",
+                            recordNumber,
+                            JsonValueKind.String);
+                        break;
+
+                    case "Generic":
+                        RequireProperty(
+                            record,
+                            "Description",
+                            recordNumber,
+                            JsonValueKind.String);
+                        break;
+
+                    default:
+                        throw new JsonException(
+                            $"Device record {recordNumber} contains " +
+                            "an unsupported device type.");
+                }
+            }
+        }
+
+        private static JsonElement RequireProperty(
+            JsonElement record,
+            string propertyName,
+            int recordNumber,
+            params JsonValueKind[] allowedKinds)
+        {
+            if (!record.TryGetProperty(
+                propertyName, out JsonElement property))
+            {
+                throw new JsonException(
+                    $"Device record {recordNumber} is missing " +
+                    $"mandatory property '{propertyName}'.");
+            }
+
+            foreach (JsonValueKind allowedKind in allowedKinds)
+            {
+                if (property.ValueKind == allowedKind)
+                {
+                    return property;
+                }
+            }
+
+            throw new JsonException(
+                $"Device record {recordNumber} contains an " +
+                $"invalid value type for '{propertyName}'.");
         }
 
         private static void ValidateDevices(
