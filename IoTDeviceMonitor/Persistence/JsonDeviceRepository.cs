@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Text.Json;
@@ -320,8 +320,7 @@ namespace IoTDeviceMonitor.Persistence
                         $"Device {device.Id} has an empty name.");
                 }
 
-                if (!System.Net.IPAddress.TryParse(
-                    device.IpAddress, out _))
+                if (!Device.IsValidIpAddress(device.IpAddress))
                 {
                     throw new JsonException(
                         $"Device {device.Id} has an invalid IP address.");

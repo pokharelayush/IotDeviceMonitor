@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Json.Serialization;
 
 namespace IoTDeviceMonitor.Models
@@ -42,7 +43,7 @@ namespace IoTDeviceMonitor.Models
                     "Device name cannot be empty.");
             }
 
-            if (!IPAddress.TryParse(ipAddress, out _))
+            if (!IsValidIpAddress(ipAddress))
             {
                 throw new ArgumentException(
                     "Invalid IP address.");
@@ -51,6 +52,101 @@ namespace IoTDeviceMonitor.Models
             Id = id.Trim();
             Name = name.Trim();
             IpAddress = ipAddress;
+        }
+
+        public static bool IsValidIpAddress(string? ipAddress)
+        {
+            if (string.IsNullOrWhiteSpace(ipAddress))
+            {
+                return false;
+            }
+
+            // Reject whitespace, URI brackets and scope identifiers.
+            if (ipAddress != ipAddress.Trim() ||
+                ipAddress.Contains('[') ||
+                ipAddress.Contains(']') ||
+                ipAddress.Contains('%'))
+            {
+                return false;
+            }
+
+            if (!IPAddress.TryParse(
+                ipAddress, out IPAddress? parsedAddress))
+            {
+                return false;
+            }
+
+            if (parsedAddress.AddressFamily ==
+                AddressFamily.InterNetwork)
+            {
+                return IsStrictIPv4(ipAddress);
+            }
+
+            if (parsedAddress.AddressFamily ==
+                AddressFamily.InterNetworkV6)
+            {
+                // IPv6 addresses containing an embedded IPv4
+                // address must also use strict IPv4 notation.
+                if (ipAddress.Contains('.'))
+                {
+                    int separator =
+                        ipAddress.LastIndexOf(':');
+
+                    if (separator < 0)
+                    {
+                        return false;
+                    }
+
+                    string embeddedIPv4 =
+                        ipAddress.Substring(separator + 1);
+
+                    return IsStrictIPv4(embeddedIPv4);
+                }
+
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool IsStrictIPv4(string ipAddress)
+        {
+            string[] octets = ipAddress.Split('.');
+
+            // IPv4 requires exactly four decimal octets.
+            if (octets.Length != 4)
+            {
+                return false;
+            }
+
+            foreach (string octet in octets)
+            {
+                if (octet.Length == 0 || octet.Length > 3)
+                {
+                    return false;
+                }
+
+                // Reject ambiguous leading-zero notation.
+                if (octet.Length > 1 && octet[0] == '0')
+                {
+                    return false;
+                }
+
+                foreach (char character in octet)
+                {
+                    if (character < '0' || character > '9')
+                    {
+                        return false;
+                    }
+                }
+
+                if (!byte.TryParse(octet, out _))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         public void UpdateStatus(DeviceStatus status)
