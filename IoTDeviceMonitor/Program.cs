@@ -12,12 +12,24 @@ namespace IoTDeviceMonitor
 {
     internal class Program
     {
-        static void Main(string[] args)
+        static int Main(string[] args)
         {
             try
             {
+                string deviceFilePath =
+                    Path.GetFullPath("devices.json");
+
+                string lockFilePath =
+                    deviceFilePath + ".lock";
+
+                // Hold an exclusive lock for the entire session.
+                // This prevents concurrent application instances
+                // from overwriting each other's device records.
+                using FileStream sessionLock = AcquireSessionLock(
+                    lockFilePath);
+
                 IDeviceRepository repository =
-                    new JsonDeviceRepository("devices.json");
+                    new JsonDeviceRepository(deviceFilePath);
 
                 IAuditLogger auditLogger =
                     new FileAuditLogger("audit.txt");
@@ -41,22 +53,75 @@ namespace IoTDeviceMonitor
                     reportExporter);
 
                 menu.Run();
+
+                return 0;
+            }
+            catch (SessionLockException ex)
+            {
+                Console.Error.WriteLine(
+                    "Application already running: " + ex.Message);
+
+                return 2;
             }
             catch (IOException ex)
             {
-                Console.WriteLine("File error: " + ex.Message);
+                Console.Error.WriteLine(
+                    "File error: " + ex.Message);
+
+                return 1;
             }
             catch (UnauthorizedAccessException ex)
             {
-                Console.WriteLine("Access error: " + ex.Message);
+                Console.Error.WriteLine(
+                    "Access error: " + ex.Message);
+
+                return 1;
             }
             catch (JsonException ex)
             {
-                Console.WriteLine("JSON error: " + ex.Message);
+                Console.Error.WriteLine(
+                    "JSON error: " + ex.Message);
+
+                return 1;
             }
             catch (ArgumentException ex)
             {
-                Console.WriteLine("Data error: " + ex.Message);
+                Console.Error.WriteLine(
+                    "Data error: " + ex.Message);
+
+                return 1;
+            }
+        }
+
+        private static FileStream AcquireSessionLock(
+            string lockFilePath)
+        {
+            try
+            {
+                return new FileStream(
+                    lockFilePath,
+                    FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite,
+                    FileShare.None);
+            }
+            catch (IOException ex) when (
+                (ex.HResult & 0xFFFF) == 32 ||
+                (ex.HResult & 0xFFFF) == 33)
+            {
+                throw new SessionLockException(
+                    "Another process is using the device database. " +
+                    "Close that instance before starting another.",
+                    ex);
+            }
+        }
+
+        private sealed class SessionLockException : Exception
+        {
+            public SessionLockException(
+                string message,
+                Exception innerException)
+                : base(message, innerException)
+            {
             }
         }
     }
