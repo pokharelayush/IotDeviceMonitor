@@ -25,17 +25,59 @@ namespace IoTDeviceMonitor.Reporting
 
             string fullPath = Path.GetFullPath(filePath);
 
-            string? directory =
-                Path.GetDirectoryName(fullPath);
+            string directory =
+                Path.GetDirectoryName(fullPath)
+                ?? throw new IOException(
+                    "Unable to determine the report directory.");
 
-            if (!string.IsNullOrEmpty(directory))
+            Directory.CreateDirectory(directory);
+
+            // Use the same directory so replacement does not
+            // require moving the file across file systems.
+            string temporaryPath = Path.Combine(
+                directory,
+                Path.GetFileName(fullPath) + "." +
+                Guid.NewGuid().ToString("N") + ".tmp");
+
+            try
             {
-                Directory.CreateDirectory(directory);
+                using (FileStream stream = new FileStream(
+                    temporaryPath,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None))
+                {
+                    using (StreamWriter writer = new StreamWriter(
+                        stream,
+                        new UTF8Encoding(true),
+                        1024,
+                        leaveOpen: true))
+                    {
+                        WriteReport(writer, report, devices);
+                        writer.Flush();
+                    }
+
+                    stream.Flush(flushToDisk: true);
+                }
+
+                // Replace the destination only after the
+                // complete report has been written successfully.
+                File.Move(
+                    temporaryPath,
+                    fullPath,
+                    overwrite: true);
             }
+            finally
+            {
+                TryDeleteTemporaryFile(temporaryPath);
+            }
+        }
 
-            using StreamWriter writer = new StreamWriter(
-                fullPath, false, new UTF8Encoding(true));
-
+        private static void WriteReport(
+            StreamWriter writer,
+            DeviceHealthReport report,
+            IEnumerable<Device> devices)
+        {
             WriteRow(writer, "IoT Device Health Report");
 
             WriteRow(
@@ -102,6 +144,25 @@ namespace IoTDeviceMonitor.Reporting
                     device.Status.ToString(),
                     device.GetType().Name,
                     device.GetDeviceDetails());
+            }
+        }
+
+        private static void TryDeleteTemporaryFile(
+            string temporaryPath)
+        {
+            try
+            {
+                File.Delete(temporaryPath);
+            }
+            catch (IOException ex)
+            {
+                Console.Error.WriteLine(
+                    $"Temporary report cleanup warning: {ex.Message}");
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                Console.Error.WriteLine(
+                    $"Temporary report cleanup warning: {ex.Message}");
             }
         }
 
